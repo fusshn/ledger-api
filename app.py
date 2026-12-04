@@ -1,7 +1,8 @@
 """個人記帳本 RESTful API。
 
 目前有健康檢查、帳戶（/api/accounts）、移轉（/api/transfers）、
-入帳分類（/api/income-categories）與入帳（/api/incomes）。
+入帳分類（/api/income-categories）、入帳（/api/incomes）、
+花費分類（/api/expense-categories）與花費（/api/expenses）。
 資料表設計見 docs/資料表設計.md。
 """
 
@@ -34,12 +35,26 @@ CONSTRAINT_MESSAGES = {
     "ck_incomes_fx_rate_positive": ("fx_rate_to_twd", "匯率必須大於 0"),
     "ck_incomes_twd_rate_one": ("fx_rate_to_twd", "幣別是 TWD 時匯率必須是 1"),
     "ck_incomes_source_or_note": ("source", "來源與備註至少要填一個"),
+    "uq_expense_categories_name": ("name", "分類名稱已經存在"),
+    "ck_expense_categories_name_not_blank": ("name", "分類名稱不可以是空白"),
+    "fk_expenses_category_id": ("category_id", "找不到這個花費分類"),
+    "fk_expenses_account_id": ("account_id", "找不到這個帳戶"),
+    "fk_expenses_invoice_id": ("invoice_id", "找不到這張發票"),
+    "ck_expenses_amount_positive": ("amount", "金額必須大於 0"),
+    "ck_expenses_currency": ("currency", "必須是三碼英文幣別，例如 TWD"),
+    "ck_expenses_fx_rate_positive": ("fx_rate_to_twd", "匯率必須大於 0"),
+    "ck_expenses_twd_rate_one": ("fx_rate_to_twd", "幣別是 TWD 時匯率必須是 1"),
+    "ck_expenses_merchant_or_note": ("merchant", "商家與備註至少要填一個"),
 }
 # 這些約束被違反時固定回 400，不用 SQLSTATE 預設的 409／422。
 CONSTRAINT_STATUS = {
     "uq_income_categories_name": 400,
     "fk_incomes_category_id": 400,
     "fk_incomes_account_id": 400,
+    "uq_expense_categories_name": 400,
+    "fk_expenses_category_id": 400,
+    "fk_expenses_account_id": 400,
+    "fk_expenses_invoice_id": 400,
 }
 # PostgreSQL SQLSTATE → HTTP 狀態碼
 SQLSTATE_STATUS = {
