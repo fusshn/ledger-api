@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from werkzeug.exceptions import HTTPException, NotFound
 
+import cors
 from cors import register_cors
 from database_url import normalize_database_url
 from extensions import db
@@ -122,6 +123,38 @@ SQLSTATE_STATUS = {
     "23514": (400, "輸入資料不符合規則"),  # check_violation
     "23502": (400, "缺少必填欄位"),  # not_null_violation
 }
+
+
+def _web_origins():
+    """WEB_ORIGIN 可寫多個來源，以逗號分隔；去掉空白與結尾斜線。
+
+    例：WEB_ORIGIN=https://xxx.github.io/, http://127.0.0.1:8000
+    瀏覽器送來的 Origin 只有 scheme://host[:port]，不含路徑與結尾斜線，
+    所以 https://xxx.github.io/repo 也只取 https://xxx.github.io 來比對。
+    """
+    origins = set()
+    for item in os.environ.get("WEB_ORIGIN", "").split(","):
+        item = item.strip().rstrip("/")
+        if not item:
+            continue
+        parts = item.split("/")
+        if len(parts) >= 3 and parts[0].endswith(":"):  # 去掉路徑，只留 scheme://host[:port]
+            item = "/".join(parts[:3])
+        origins.add(item.lower())
+    return origins
+
+
+def _is_allowed_origin(origin):
+    if not origin:
+        return False
+    if cors.LOCAL_ORIGIN.match(origin):
+        return True
+    return origin.lower() in _web_origins()
+
+
+# cors.py 的 after_request 透過模組層級名稱呼叫 is_allowed_origin，
+# 在這裡換成支援多個來源的版本（cors.py 原本只比對單一字串）。
+cors.is_allowed_origin = _is_allowed_origin
 
 
 def create_app():
