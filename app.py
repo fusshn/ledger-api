@@ -1,6 +1,7 @@
 """個人記帳本 RESTful API。
 
-目前有健康檢查、帳戶（/api/accounts）與移轉（/api/transfers）。
+目前有健康檢查、帳戶（/api/accounts）、移轉（/api/transfers）、
+入帳分類（/api/income-categories）與入帳（/api/incomes）。
 資料表設計見 docs/資料表設計.md。
 """
 
@@ -24,6 +25,21 @@ CONSTRAINT_MESSAGES = {
     "uq_accounts_name": ("name", "帳戶名稱已經存在"),
     "fk_transfers_from_account_id": ("from_account_id", "找不到這個帳戶"),
     "fk_transfers_to_account_id": ("to_account_id", "找不到這個帳戶"),
+    "uq_income_categories_name": ("name", "分類名稱已經存在"),
+    "ck_income_categories_name_not_blank": ("name", "分類名稱不可以是空白"),
+    "fk_incomes_category_id": ("category_id", "找不到這個入帳分類"),
+    "fk_incomes_account_id": ("account_id", "找不到這個帳戶"),
+    "ck_incomes_amount_positive": ("amount", "金額必須大於 0"),
+    "ck_incomes_currency": ("currency", "必須是三碼英文幣別，例如 TWD"),
+    "ck_incomes_fx_rate_positive": ("fx_rate_to_twd", "匯率必須大於 0"),
+    "ck_incomes_twd_rate_one": ("fx_rate_to_twd", "幣別是 TWD 時匯率必須是 1"),
+    "ck_incomes_source_or_note": ("source", "來源與備註至少要填一個"),
+}
+# 這些約束被違反時固定回 400，不用 SQLSTATE 預設的 409／422。
+CONSTRAINT_STATUS = {
+    "uq_income_categories_name": 400,
+    "fk_incomes_category_id": 400,
+    "fk_incomes_account_id": 400,
 }
 # PostgreSQL SQLSTATE → HTTP 狀態碼
 SQLSTATE_STATUS = {
@@ -110,6 +126,7 @@ def register_error_handlers(app):
         if status == 500:
             app.logger.exception("Unhandled integrity error")
             return api_response(status, message)
+        status = CONSTRAINT_STATUS.get(constraint, status)
         errors = None
         if constraint in CONSTRAINT_MESSAGES:
             field, reason = CONSTRAINT_MESSAGES[constraint]

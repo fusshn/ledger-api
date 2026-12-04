@@ -6,7 +6,7 @@ from flask import Blueprint, abort
 from sqlalchemy import func, or_, select
 
 from extensions import db
-from models import ACCOUNT_KINDS, Account, Transfer, utc_now
+from models import ACCOUNT_KINDS, Account, Income, Transfer, utc_now
 from responses import api_response, decimal_str, iso_datetime
 from validation import Parser, get_json_object
 
@@ -107,9 +107,10 @@ def get_account_balance(account_id):
 
 
 def compute_balance(account: Account):
-    """餘額 = 期初金額 + 轉入 − 轉出。
+    """餘額 = 期初金額 + 入帳 + 轉入 − 轉出。
 
-    台幣金額是每一筆移轉各自乘上自己的 fx_rate_to_twd 再加總。
+    台幣金額是每一筆入帳、移轉各自乘上自己的 fx_rate_to_twd 再加總。
+    入帳的幣別在寫入時已確認等於帳戶幣別，原幣金額可以直接相加。
     期初金額沒有匯率：台幣帳戶視為 1；外幣帳戶期初不是 0 時無法換算，
     台幣的期初與餘額回傳 null。
     只讀取，不寫入。
@@ -129,6 +130,14 @@ def compute_balance(account: Account):
     ).one()
     in_amount, out_amount, in_twd, out_twd = (Decimal(v) for v in row)
 
+    income_row = db.session.execute(
+        select(
+            func.coalesce(func.sum(Income.amount), zero),
+            func.coalesce(func.sum(Income.amount * Income.fx_rate_to_twd), zero),
+        ).where(Income.account_id == account.id)
+    ).one()
+    income_amount, income_twd = (Decimal(v) for v in income_row)
+
     opening = account.opening_balance
     if account.currency == "TWD" or opening == 0:
         opening_twd = opening
@@ -140,15 +149,21 @@ def compute_balance(account: Account):
             return None
         return str(value.quantize(TWD_QUANT, rounding=ROUND_HALF_UP))
 
-    balance_twd = None if opening_twd is None else opening_twd + in_twd - out_twd
+    balance_twd = (
+        None
+        if opening_twd is None
+        else opening_twd + income_twd + in_twd - out_twd
+    )
     return {
         "account_id": account.id,
         "currency": account.currency,
         "opening_balance": decimal_str(opening),
+        "incomes": decimal_str(income_amount),
         "transfers_in": decimal_str(in_amount),
         "transfers_out": decimal_str(out_amount),
-        "balance": decimal_str(opening + in_amount - out_amount),
+        "balance": decimal_str(opening + income_amount + in_amount - out_amount),
         "opening_balance_twd": twd(opening_twd),
+        "incomes_twd": twd(income_twd),
         "transfers_in_twd": twd(in_twd),
         "transfers_out_twd": twd(out_twd),
         "balance_twd": twd(balance_twd),
