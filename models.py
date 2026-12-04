@@ -386,3 +386,80 @@ class Income(TimestampMixin, db.Model):
 
     def __repr__(self):
         return f"<Income {self.id} {self.amount} {self.currency}>"
+
+
+class ExpenseCategory(TimestampMixin, db.Model):
+    __tablename__ = "expense_categories"
+    __table_args__ = (
+        UniqueConstraint("name", name="uq_expense_categories_name"),
+        CheckConstraint(
+            "btrim(name) <> ''", name="ck_expense_categories_name_not_blank"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    expenses: Mapped[list["Expense"]] = relationship(back_populates="category")
+
+    def __repr__(self):
+        return f"<ExpenseCategory {self.id} {self.name!r}>"
+
+
+class Expense(TimestampMixin, db.Model):
+    __tablename__ = "expenses"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_expenses_amount_positive"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_expenses_currency"),
+        CheckConstraint("fx_rate_to_twd > 0", name="ck_expenses_fx_rate_positive"),
+        CheckConstraint(
+            "currency <> 'TWD' OR fx_rate_to_twd = 1", name="ck_expenses_twd_rate_one"
+        ),
+        CheckConstraint(
+            "num_nonnulls(merchant, note) >= 1", name="ck_expenses_merchant_or_note"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    spent_on: Mapped[date] = mapped_column(Date, nullable=False)
+    settled_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
+    fx_rate_to_twd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    category_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(
+            "expense_categories.id",
+            ondelete="RESTRICT",
+            name="fk_expenses_category_id",
+        ),
+        nullable=False,
+        index=True,
+    )
+    account_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("accounts.id", ondelete="RESTRICT", name="fk_expenses_account_id"),
+        nullable=False,
+        index=True,
+    )
+    merchant: Mapped[str | None] = mapped_column(Text, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 一張發票可以對應多筆花費，所以不加唯一約束，只建一般索引。
+    invoice_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("invoices.id", ondelete="RESTRICT", name="fk_expenses_invoice_id"),
+        nullable=True,
+        index=True,
+    )
+
+    category: Mapped[ExpenseCategory] = relationship(back_populates="expenses")
+    account: Mapped[Account] = relationship()
+    invoice: Mapped[Invoice | None] = relationship()
+
+    def __repr__(self):
+        return f"<Expense {self.id} {self.amount} {self.currency}>"
