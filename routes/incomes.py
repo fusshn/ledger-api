@@ -31,7 +31,7 @@ EDITABLE_FIELDS = (
     "source",
     "note",
 )
-IMMUTABLE_FIELDS = ("id", "invoice_id", "created_at", "updated_at")
+IMMUTABLE_FIELDS = ("id", "invoice_id", "trade_id", "created_at", "updated_at")
 # 送 JSON null 等同沒送這個欄位。
 NULL_MEANS_OMITTED = ("source", "note")
 
@@ -51,6 +51,7 @@ def income_to_dict(income: Income):
         "source": income.source,
         "note": income.note,
         "invoice_id": income.invoice_id,
+        "trade_id": income.trade_id,
         "created_at": iso_datetime(income.created_at),
         "updated_at": iso_datetime(income.updated_at),
     }

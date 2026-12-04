@@ -3,10 +3,10 @@
 from decimal import ROUND_HALF_UP, Decimal
 
 from flask import Blueprint, abort
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 
 from extensions import db
-from models import ACCOUNT_KINDS, Account, Expense, Income, Transfer, utc_now
+from models import ACCOUNT_KINDS, Account, Expense, Income, Trade, Transfer, utc_now
 from responses import api_response, decimal_str, iso_datetime
 from validation import Parser, get_json_object
 
@@ -107,10 +107,13 @@ def get_account_balance(account_id):
 
 
 def compute_balance(account: Account):
-    """餘額 = 期初金額 + 入帳 − 花費 + 轉入 − 轉出。
+    """餘額 = 期初金額 + 入帳 − 花費 + 轉入 − 轉出 − 買進 + 賣出 + 股利與減資現金。
 
-    台幣金額是每一筆入帳、花費、移轉各自乘上自己的 fx_rate_to_twd 再加總。
-    入帳與花費的幣別在寫入時已確認等於帳戶幣別，原幣金額可以直接相加。
+    台幣金額是每一筆入帳、花費、移轉、投資交易各自乘上自己的 fx_rate_to_twd 再加總。
+    入帳、花費、投資交易的幣別在寫入時已確認等於帳戶幣別，原幣金額可以直接相加。
+    投資交易：作廢的不算。買進扣 數量×價格＋手續費＋稅；賣出加 數量×價格−手續費−稅；
+    現金股利與減資加 cash_amount。股利或減資若已經記成一筆入帳（incomes.trade_id），
+    那筆錢已經算在入帳裡，這裡不再加，避免重複。
     期初金額沒有匯率：台幣帳戶視為 1；外幣帳戶期初不是 0 時無法換算，
     台幣的期初與餘額回傳 null。
     只讀取，不寫入。
@@ -146,6 +149,30 @@ def compute_balance(account: Account):
     ).one()
     expense_amount, expense_twd = (Decimal(v) for v in expense_row)
 
+    gross = Trade.quantity * Trade.price
+    costs = func.coalesce(Trade.fee, zero) + func.coalesce(Trade.tax, zero)
+    is_buy = Trade.trade_type == "buy"
+    is_sell = Trade.trade_type == "sell"
+    is_cash = and_(
+        Trade.trade_type.in_(("cash_dividend", "capital_reduction")),
+        ~exists().where(Income.trade_id == Trade.id),
+    )
+    cash = func.coalesce(Trade.cash_amount, zero)
+    fx = Trade.fx_rate_to_twd
+    trade_row = db.session.execute(
+        select(
+            func.coalesce(func.sum(gross + costs).filter(is_buy), zero),
+            func.coalesce(func.sum(gross - costs).filter(is_sell), zero),
+            func.coalesce(func.sum(cash).filter(is_cash), zero),
+            func.coalesce(func.sum((gross + costs) * fx).filter(is_buy), zero),
+            func.coalesce(func.sum((gross - costs) * fx).filter(is_sell), zero),
+            func.coalesce(func.sum(cash * fx).filter(is_cash), zero),
+        ).where(Trade.account_id == account.id, Trade.voided_at.is_(None))
+    ).one()
+    buy_amount, sell_amount, cash_amount, buy_twd, sell_twd, cash_twd = (
+        Decimal(v) for v in trade_row
+    )
+
     opening = account.opening_balance
     if account.currency == "TWD" or opening == 0:
         opening_twd = opening
@@ -160,7 +187,14 @@ def compute_balance(account: Account):
     balance_twd = (
         None
         if opening_twd is None
-        else opening_twd + income_twd - expense_twd + in_twd - out_twd
+        else opening_twd
+        + income_twd
+        - expense_twd
+        + in_twd
+        - out_twd
+        - buy_twd
+        + sell_twd
+        + cash_twd
     )
     return {
         "account_id": account.id,
@@ -170,13 +204,26 @@ def compute_balance(account: Account):
         "transfers_in": decimal_str(in_amount),
         "transfers_out": decimal_str(out_amount),
         "expenses": decimal_str(expense_amount),
+        "trade_buys": decimal_str(buy_amount),
+        "trade_sells": decimal_str(sell_amount),
+        "trade_cash": decimal_str(cash_amount),
         "balance": decimal_str(
-            opening + income_amount - expense_amount + in_amount - out_amount
+            opening
+            + income_amount
+            - expense_amount
+            + in_amount
+            - out_amount
+            - buy_amount
+            + sell_amount
+            + cash_amount
         ),
         "opening_balance_twd": twd(opening_twd),
         "incomes_twd": twd(income_twd),
         "expenses_twd": twd(expense_twd),
         "transfers_in_twd": twd(in_twd),
         "transfers_out_twd": twd(out_twd),
+        "trade_buys_twd": twd(buy_twd),
+        "trade_sells_twd": twd(sell_twd),
+        "trade_cash_twd": twd(cash_twd),
         "balance_twd": twd(balance_twd),
     }

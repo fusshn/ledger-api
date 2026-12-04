@@ -3,7 +3,8 @@
 目前有健康檢查、帳戶（/api/accounts）、移轉（/api/transfers）、
 入帳分類（/api/income-categories）、入帳（/api/incomes）、
 花費分類（/api/expense-categories）、花費（/api/expenses）、
-發票（/api/invoices）與開獎（/api/draw-periods）。
+發票（/api/invoices）、開獎（/api/draw-periods）、
+投資標的（/api/instruments）與投資交易（/api/trades）。
 資料表設計見 docs/資料表設計.md。
 """
 
@@ -70,6 +71,26 @@ CONSTRAINT_MESSAGES = {
     "ck_draw_prizes_tier": ("tier", "獎別不正確"),
     "ck_draw_prizes_matching_number": ("matching_number", "獎號必須是 3 到 8 碼數字"),
     "ck_draw_prizes_amount_non_negative": ("amount", "獎金不可以是負數"),
+    "uq_incomes_trade_id": ("trade_id", "這筆交易已經記過入帳了"),
+    "fk_incomes_trade_id": ("trade_id", "找不到這筆交易"),
+    "ck_incomes_invoice_or_trade": ("trade_id", "一筆入帳不能同時是發票獎金與投資現金"),
+    "uq_instruments_market_symbol": ("symbol", "這個市場已經有相同代號的標的"),
+    "ck_instruments_market": ("market", "市場只能是 tw_stock、us_stock、fund、other"),
+    "ck_instruments_symbol_not_blank": ("symbol", "代號不可以是空白"),
+    "ck_instruments_name_not_blank": ("name", "名稱不可以是空白"),
+    "ck_instruments_currency": ("currency", "必須是三碼英文幣別，例如 TWD"),
+    "fk_trades_instrument_id": ("instrument_id", "找不到這個投資標的"),
+    "fk_trades_account_id": ("account_id", "找不到這個帳戶"),
+    "ck_trades_trade_type": ("trade_type", "交易種類不正確"),
+    "ck_trades_quantity_positive": ("quantity", "數量必須大於 0"),
+    "ck_trades_price_non_negative": ("price", "價格不可以是負數"),
+    "ck_trades_cash_amount_non_negative": ("cash_amount", "現金金額不可以是負數"),
+    "ck_trades_ratio_positive": ("ratio", "比例必須大於 0"),
+    "ck_trades_fee_non_negative": ("fee", "手續費不可以是負數"),
+    "ck_trades_tax_non_negative": ("tax", "稅不可以是負數"),
+    "ck_trades_currency": ("currency", "必須是三碼英文幣別，例如 TWD"),
+    "ck_trades_fx_rate_positive": ("fx_rate_to_twd", "匯率必須大於 0"),
+    "ck_trades_twd_rate_one": ("fx_rate_to_twd", "幣別是 TWD 時匯率必須是 1"),
 }
 # 這些約束被違反時固定回 400，不用 SQLSTATE 預設的 409／422。
 CONSTRAINT_STATUS = {
@@ -87,6 +108,11 @@ CONSTRAINT_STATUS = {
     "uq_draw_periods_period_key": 400,
     "uq_draw_prizes_period_tier_number": 400,
     "fk_draw_prizes_draw_period_id": 400,
+    "uq_incomes_trade_id": 400,
+    "fk_incomes_trade_id": 400,
+    "uq_instruments_market_symbol": 400,
+    "fk_trades_instrument_id": 400,
+    "fk_trades_account_id": 400,
 }
 # PostgreSQL SQLSTATE → HTTP 狀態碼
 SQLSTATE_STATUS = {
