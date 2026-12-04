@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from werkzeug.exceptions import HTTPException, NotFound
 
+from cors import register_cors
 from database_url import normalize_database_url
 from extensions import db
 from responses import api_response, now_iso
@@ -147,6 +148,7 @@ def create_app():
     }
     db.init_app(app)
 
+    register_cors(app)  # 給 ledger-web 畫面的跨來源請求，見 cors.py
     register_routes(app)
     register_blueprints(app)
     register_error_handlers(app)

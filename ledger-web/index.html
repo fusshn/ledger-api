@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f5c5a">
+  <title>個人記帳本</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+
+    <!-- 連線頁：只收集後端 URL -->
+    <section class="screen screen-connect" id="screen-connect" hidden>
+      <div class="connect-box">
+        <h1 class="brand">個人記帳本</h1>
+        <p class="muted">輸入記帳服務的網址，例如 <code>http://127.0.0.1:5000</code>。</p>
+        <form id="connect-form" class="card form" novalidate>
+          <label class="field">
+            <span>後端 URL</span>
+            <input id="connect-url" name="apiBaseUrl" type="url" inputmode="url"
+                   autocomplete="url" autocapitalize="off" spellcheck="false"
+                   placeholder="http://127.0.0.1:5000" required>
+          </label>
+          <p class="form-error" id="connect-error" role="alert" hidden></p>
+          <button class="btn btn-primary" type="submit" id="connect-submit" disabled>連線</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 連線後的主畫面 -->
+    <div class="shell" id="shell" hidden>
+      <header class="topbar">
+        <h1 class="topbar-title" id="topbar-title">首頁</h1>
+        <button class="btn btn-ghost btn-small" type="button" id="clear-connection">清除連線</button>
+      </header>
+
+      <main class="content">
+        <p class="banner" id="banner" role="alert" hidden></p>
+
+        <!-- 首頁 -->
+        <section class="view" id="view-home" data-title="首頁">
+          <div class="card summary">
+            <p class="card-label" id="summary-month">本月</p>
+            <div class="summary-row">
+              <span>入帳</span>
+              <span class="amount amount-in" id="summary-income">—</span>
+            </div>
+            <div class="summary-row">
+              <span>花費</span>
+              <span class="amount amount-out" id="summary-expense">—</span>
+            </div>
+          </div>
+
+          <h2 class="section-title">帳戶</h2>
+          <ul class="list" id="account-list"></ul>
+
+          <form class="card form" id="account-form" hidden>
+            <p class="muted">還沒有帳戶。先建立一個現金帳戶。</p>
+            <label class="field">
+              <span>帳戶名稱</span>
+              <input name="name" type="text" maxlength="50" value="現金錢包" required>
+            </label>
+            <label class="field">
+              <span>期初金額（台幣）</span>
+              <input name="opening_balance" type="number" inputmode="decimal" step="any" value="0">
+            </label>
+            <button class="btn btn-primary" type="submit">建立現金帳戶</button>
+          </form>
+        </section>
+
+        <!-- 記帳 -->
+        <section class="view" id="view-record" data-title="記帳" hidden>
+          <div class="segmented" role="tablist">
+            <button type="button" role="tab" class="segment" data-kind="expense" aria-selected="true">花費</button>
+            <button type="button" role="tab" class="segment" data-kind="income" aria-selected="false">入帳</button>
+          </div>
+
+          <p class="card muted" id="record-no-account" hidden>還沒有帳戶，請先到首頁建立帳戶。</p>
+
+          <form class="card form" id="category-form" hidden>
+            <p class="muted" id="category-hint">還沒有分類，先建立一個。</p>
+            <label class="field">
+              <span>分類名稱</span>
+              <input name="name" type="text" maxlength="50" required>
+            </label>
+            <button class="btn btn-primary" type="submit">建立分類</button>
+          </form>
+
+          <form class="card form" id="record-form" hidden>
+            <label class="field">
+              <span id="record-date-label">消費日</span>
+              <input name="date" type="date" required>
+            </label>
+            <label class="field">
+              <span>金額</span>
+              <input name="amount" type="number" inputmode="decimal" step="any" min="0" required>
+            </label>
+            <label class="field">
+              <span>分類</span>
+              <select name="category_id" required></select>
+            </label>
+            <label class="field">
+              <span>帳戶</span>
+              <select name="account_id" required></select>
+            </label>
+            <label class="field" id="record-fx-field" hidden>
+              <span>匯率（一單位外幣換多少台幣）</span>
+              <input name="fx_rate_to_twd" type="number" inputmode="decimal" step="any" min="0">
+            </label>
+            <label class="field">
+              <span id="record-party-label">商家</span>
+              <input name="party" type="text" maxlength="100">
+            </label>
+            <label class="field">
+              <span>備註</span>
+              <input name="note" type="text" maxlength="200">
+            </label>
+            <p class="hint muted" id="record-party-hint">商家與備註至少填一個。</p>
+            <button class="btn btn-primary" type="submit" id="record-submit">記一筆花費</button>
+          </form>
+
+          <h2 class="section-title" id="record-list-title">本月花費</h2>
+          <ul class="list" id="record-list"></ul>
+        </section>
+
+        <!-- 投資 -->
+        <section class="view" id="view-invest" data-title="投資" hidden>
+          <button class="btn btn-primary" type="button" id="fetch-quotes">抓取台股報價</button>
+          <p class="note" id="fetch-result" hidden></p>
+          <ul class="list" id="instrument-list"></ul>
+        </section>
+
+        <!-- 發票 -->
+        <section class="view" id="view-invoices" data-title="發票" hidden>
+          <ul class="list" id="invoice-list"></ul>
+        </section>
+      </main>
+
+      <nav class="tabbar" aria-label="主要導覽">
+        <button type="button" class="tab" data-view="home" aria-current="page">首頁</button>
+        <button type="button" class="tab" data-view="record">記帳</button>
+        <button type="button" class="tab" data-view="invest">投資</button>
+        <button type="button" class="tab" data-view="invoices">發票</button>
+      </nav>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
