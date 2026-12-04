@@ -310,3 +310,79 @@ class DrawPrize(TimestampMixin, db.Model):
 
     def __repr__(self):
         return f"<DrawPrize {self.id} {self.tier} {self.matching_number}>"
+
+
+class IncomeCategory(TimestampMixin, db.Model):
+    __tablename__ = "income_categories"
+    __table_args__ = (
+        UniqueConstraint("name", name="uq_income_categories_name"),
+        CheckConstraint(
+            "btrim(name) <> ''", name="ck_income_categories_name_not_blank"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    incomes: Mapped[list["Income"]] = relationship(back_populates="category")
+
+    def __repr__(self):
+        return f"<IncomeCategory {self.id} {self.name!r}>"
+
+
+class Income(TimestampMixin, db.Model):
+    __tablename__ = "incomes"
+    __table_args__ = (
+        # 一張發票最多一筆入帳；唯一約束同時充當 invoice_id 的索引。
+        UniqueConstraint("invoice_id", name="uq_incomes_invoice_id"),
+        CheckConstraint("amount > 0", name="ck_incomes_amount_positive"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_incomes_currency"),
+        CheckConstraint("fx_rate_to_twd > 0", name="ck_incomes_fx_rate_positive"),
+        CheckConstraint(
+            "currency <> 'TWD' OR fx_rate_to_twd = 1", name="ck_incomes_twd_rate_one"
+        ),
+        CheckConstraint(
+            "num_nonnulls(source, note) >= 1", name="ck_incomes_source_or_note"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    received_on: Mapped[date] = mapped_column(Date, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
+    fx_rate_to_twd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    category_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(
+            "income_categories.id",
+            ondelete="RESTRICT",
+            name="fk_incomes_category_id",
+        ),
+        nullable=False,
+        index=True,
+    )
+    account_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("accounts.id", ondelete="RESTRICT", name="fk_incomes_account_id"),
+        nullable=False,
+        index=True,
+    )
+    source: Mapped[str | None] = mapped_column(Text, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    invoice_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("invoices.id", ondelete="RESTRICT", name="fk_incomes_invoice_id"),
+        nullable=True,
+    )
+
+    category: Mapped[IncomeCategory] = relationship(back_populates="incomes")
+    account: Mapped[Account] = relationship()
+    invoice: Mapped[Invoice | None] = relationship()
+
+    def __repr__(self):
+        return f"<Income {self.id} {self.amount} {self.currency}>"
