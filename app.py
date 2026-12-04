@@ -2,7 +2,8 @@
 
 目前有健康檢查、帳戶（/api/accounts）、移轉（/api/transfers）、
 入帳分類（/api/income-categories）、入帳（/api/incomes）、
-花費分類（/api/expense-categories）與花費（/api/expenses）。
+花費分類（/api/expense-categories）、花費（/api/expenses）、
+發票（/api/invoices）與開獎（/api/draw-periods）。
 資料表設計見 docs/資料表設計.md。
 """
 
@@ -45,6 +46,30 @@ CONSTRAINT_MESSAGES = {
     "ck_expenses_fx_rate_positive": ("fx_rate_to_twd", "匯率必須大於 0"),
     "ck_expenses_twd_rate_one": ("fx_rate_to_twd", "幣別是 TWD 時匯率必須是 1"),
     "ck_expenses_merchant_or_note": ("merchant", "商家與備註至少要填一個"),
+    "uq_incomes_invoice_id": ("invoice_id", "這張發票的獎金已經入帳過了"),
+    "fk_incomes_invoice_id": ("invoice_id", "找不到這張發票"),
+    "uq_invoices_number": ("number", "這個發票號碼已經記過了"),
+    "ck_invoices_number": ("number", "必須是兩碼大寫英文加八碼數字"),
+    "ck_invoices_amount_positive": ("amount", "金額必須大於 0"),
+    "ck_invoices_kind": ("kind", "只能是 paper 或 electronic"),
+    "ck_invoices_currency": ("currency", "必須是三碼英文幣別，例如 TWD"),
+    "ck_invoices_fx_rate_positive": ("fx_rate_to_twd", "匯率必須大於 0"),
+    "ck_invoices_twd_rate_one": ("fx_rate_to_twd", "幣別是 TWD 時匯率必須是 1"),
+    "ck_invoices_random_code": ("random_code", "必須是 4 碼數字"),
+    "ck_invoices_seller_ban": ("seller_ban", "必須是 8 碼數字"),
+    "ck_invoices_prize_status": ("prize_status", "中獎狀態不正確"),
+    "fk_invoice_items_invoice_id": ("invoice_id", "找不到這張發票"),
+    "ck_invoice_items_name_not_blank": ("name", "品名不可以是空白"),
+    "ck_invoice_items_quantity_positive": ("quantity", "數量必須大於 0"),
+    "ck_invoice_items_unit_price_positive": ("unit_price", "單價必須大於 0"),
+    "ck_invoice_items_line_amount_positive": ("line_amount", "小計必須大於 0"),
+    "uq_draw_periods_period_key": ("period_key", "這一期已經建立過了"),
+    "ck_draw_periods_period_key": ("period_key", "期別格式不正確"),
+    "uq_draw_prizes_period_tier_number": ("matching_number", "這一期的這個獎別已經有這組號碼"),
+    "fk_draw_prizes_draw_period_id": ("draw_period_id", "找不到這一期開獎"),
+    "ck_draw_prizes_tier": ("tier", "獎別不正確"),
+    "ck_draw_prizes_matching_number": ("matching_number", "獎號必須是 3 到 8 碼數字"),
+    "ck_draw_prizes_amount_non_negative": ("amount", "獎金不可以是負數"),
 }
 # 這些約束被違反時固定回 400，不用 SQLSTATE 預設的 409／422。
 CONSTRAINT_STATUS = {
@@ -55,6 +80,13 @@ CONSTRAINT_STATUS = {
     "fk_expenses_category_id": 400,
     "fk_expenses_account_id": 400,
     "fk_expenses_invoice_id": 400,
+    "uq_incomes_invoice_id": 400,
+    "fk_incomes_invoice_id": 400,
+    "uq_invoices_number": 400,
+    "fk_invoice_items_invoice_id": 400,
+    "uq_draw_periods_period_key": 400,
+    "uq_draw_prizes_period_tier_number": 400,
+    "fk_draw_prizes_draw_period_id": 400,
 }
 # PostgreSQL SQLSTATE → HTTP 狀態碼
 SQLSTATE_STATUS = {
