@@ -4,7 +4,7 @@
 入帳分類（/api/income-categories）、入帳（/api/incomes）、
 花費分類（/api/expense-categories）、花費（/api/expenses）、
 發票（/api/invoices）、開獎（/api/draw-periods）、
-投資標的（/api/instruments）與投資交易（/api/trades）。
+投資標的（/api/instruments）、投資交易（/api/trades）與月摘要（/api/summary）。
 資料表設計見 docs/資料表設計.md。
 """
 

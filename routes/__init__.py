@@ -8,6 +8,7 @@ from routes.income_categories import bp as income_categories_bp
 from routes.incomes import bp as incomes_bp
 from routes.instruments import bp as instruments_bp
 from routes.invoices import bp as invoices_bp
+from routes.summary import bp as summary_bp
 from routes.trades import bp as trades_bp
 from routes.transfers import bp as transfers_bp
 
@@ -23,3 +24,4 @@ def register_blueprints(app):
     app.register_blueprint(draws_bp)
     app.register_blueprint(instruments_bp)
     app.register_blueprint(trades_bp)
+    app.register_blueprint(summary_bp)
