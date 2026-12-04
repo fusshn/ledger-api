@@ -338,6 +338,13 @@ class Income(TimestampMixin, db.Model):
     __table_args__ = (
         # 一張發票最多一筆入帳；唯一約束同時充當 invoice_id 的索引。
         UniqueConstraint("invoice_id", name="uq_incomes_invoice_id"),
+        # 一筆交易最多一筆入帳；唯一約束同時充當 trade_id 的索引。
+        UniqueConstraint("trade_id", name="uq_incomes_trade_id"),
+        # 一筆入帳不能同時是發票獎金與投資現金。
+        CheckConstraint(
+            "num_nonnulls(invoice_id, trade_id) <= 1",
+            name="ck_incomes_invoice_or_trade",
+        ),
         CheckConstraint("amount > 0", name="ck_incomes_amount_positive"),
         CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_incomes_currency"),
         CheckConstraint("fx_rate_to_twd > 0", name="ck_incomes_fx_rate_positive"),
@@ -379,10 +386,17 @@ class Income(TimestampMixin, db.Model):
         ForeignKey("invoices.id", ondelete="RESTRICT", name="fk_incomes_invoice_id"),
         nullable=True,
     )
+    # 現金股利、減資退回的現金等，指回產生這筆錢的投資交易。
+    trade_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("trades.id", ondelete="RESTRICT", name="fk_incomes_trade_id"),
+        nullable=True,
+    )
 
     category: Mapped[IncomeCategory] = relationship(back_populates="incomes")
     account: Mapped[Account] = relationship()
     invoice: Mapped[Invoice | None] = relationship()
+    trade: Mapped["Trade | None"] = relationship()
 
     def __repr__(self):
         return f"<Income {self.id} {self.amount} {self.currency}>"
@@ -463,3 +477,114 @@ class Expense(TimestampMixin, db.Model):
 
     def __repr__(self):
         return f"<Expense {self.id} {self.amount} {self.currency}>"
+
+
+INSTRUMENT_MARKETS = ("tw_stock", "us_stock", "fund", "other")
+TRADE_TYPES = (
+    "buy",
+    "sell",
+    "cash_dividend",
+    "stock_dividend",
+    "drip",
+    "split",
+    "merge",
+    "capital_reduction",
+)
+
+
+class Instrument(TimestampMixin, db.Model):
+    """投資標的，例如一檔股票或基金。"""
+
+    __tablename__ = "instruments"
+    __table_args__ = (
+        UniqueConstraint("market", "symbol", name="uq_instruments_market_symbol"),
+        CheckConstraint(
+            "market IN ('tw_stock', 'us_stock', 'fund', 'other')",
+            name="ck_instruments_market",
+        ),
+        CheckConstraint("btrim(symbol) <> ''", name="ck_instruments_symbol_not_blank"),
+        CheckConstraint("btrim(name) <> ''", name="ck_instruments_name_not_blank"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_instruments_currency"),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    market: Mapped[str] = mapped_column(Text, nullable=False)
+    symbol: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
+
+    trades: Mapped[list["Trade"]] = relationship(back_populates="instrument")
+
+    def __repr__(self):
+        return f"<Instrument {self.id} {self.market}:{self.symbol}>"
+
+
+class Trade(TimestampMixin, db.Model):
+    """一筆投資交易。
+
+    數值欄位只存大小，方向由 trade_type 表示。哪一種交易必須填哪些欄位
+    （例如買賣要有 quantity 與 price、配息要有 cash_amount、分割要有 ratio）
+    依種類而定，由 API 檢查；資料庫只管種類與數值範圍。
+    作廢以 voided_at 標記，不刪除。
+    """
+
+    __tablename__ = "trades"
+    __table_args__ = (
+        CheckConstraint(
+            "trade_type IN ('buy', 'sell', 'cash_dividend', 'stock_dividend', "
+            "'drip', 'split', 'merge', 'capital_reduction')",
+            name="ck_trades_trade_type",
+        ),
+        CheckConstraint("quantity > 0", name="ck_trades_quantity_positive"),
+        CheckConstraint("price >= 0", name="ck_trades_price_non_negative"),
+        CheckConstraint("cash_amount >= 0", name="ck_trades_cash_amount_non_negative"),
+        CheckConstraint("ratio > 0", name="ck_trades_ratio_positive"),
+        CheckConstraint("fee >= 0", name="ck_trades_fee_non_negative"),
+        CheckConstraint("tax >= 0", name="ck_trades_tax_non_negative"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="ck_trades_currency"),
+        CheckConstraint("fx_rate_to_twd > 0", name="ck_trades_fx_rate_positive"),
+        CheckConstraint(
+            "currency <> 'TWD' OR fx_rate_to_twd = 1", name="ck_trades_twd_rate_one"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    instrument_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(
+            "instruments.id", ondelete="RESTRICT", name="fk_trades_instrument_id"
+        ),
+        nullable=False,
+        index=True,
+    )
+    account_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("accounts.id", ondelete="RESTRICT", name="fk_trades_account_id"),
+        nullable=False,
+        index=True,
+    )
+    trade_type: Mapped[str] = mapped_column(Text, nullable=False)
+    traded_on: Mapped[date] = mapped_column(Date, nullable=False)
+    # 股數可以有小數（零股、基金單位數），所以用 6 位小數。
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    cash_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    # 分割、合併、配股等的比例。
+    ratio: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), nullable=True)
+    fee: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    tax: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
+    fx_rate_to_twd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    voided_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    instrument: Mapped[Instrument] = relationship(back_populates="trades")
+    account: Mapped[Account] = relationship()
+
+    def __repr__(self):
+        return f"<Trade {self.id} {self.trade_type} {self.traded_on}>"
